@@ -1,16 +1,17 @@
-import type { RuntimeFlags } from "./runtime-schema.ts";
+import type { Command } from "commander";
+import type { output, ZodType } from "zod";
 
-export type { RuntimeFlags } from "./runtime-schema.ts";
-
-export type ParsedRuntimeArgs = {
-	args: string[];
-	flags: RuntimeFlags;
-	passthrough: string[];
+export type CommandRunContext<TOptions> = {
+	projectDir: string;
+	options: TOptions;
 };
 
-export type CommandInput = {
-	args: string[];
-	flags: RuntimeFlags;
-	projectDir: string;
-	passthrough: string[];
+export type CommandPath = [string] | [string, string];
+
+export type CommandDefinition<TSchema extends ZodType = ZodType> = {
+	path: CommandPath;
+	description: string;
+	configure?: (command: Command) => void;
+	optionsSchema: TSchema;
+	run: (context: CommandRunContext<output<TSchema>>) => Promise<void>;
 };

@@ -1,90 +1,82 @@
-import { runHelloCommand } from "./commands/hello.ts";
-import { runVersionCommand } from "./commands/version.ts";
-import type { CommandInput } from "./contracts.ts";
+import { Command, CommanderError } from "commander";
+
+import { registerCommand } from "./command-definition.ts";
+import { helloCommand } from "./commands/hello.ts";
+import { versionCommand } from "./commands/version.ts";
 import { usageError } from "./errors.ts";
-import { parseRuntimeArgs } from "./runtime-args.ts";
+import { readPackageVersion } from "./package-version.ts";
 
-type CommandName = "hello" | "version";
-type CommandHandler = (input: CommandInput) => Promise<void>;
+const COMMAND_DEFINITIONS = [helloCommand, versionCommand];
 
-const COMMAND_HANDLERS: Record<CommandName, CommandHandler> = {
-	hello: runHelloCommand,
-	version: runVersionCommand,
-};
-
-const COMMAND_USAGES: Record<CommandName, string> = {
-	hello: "command-template hello [--name <name>] [--json]",
-	version: "command-template version [--json]",
-};
-
-const TOP_LEVEL_HELP = [
-	"Command Template (command-template)",
-	"",
-	"Usage:",
-	"  command-template <command> [options]",
-	"",
-	"Commands:",
-	"  hello    Print a hello message.",
-	"  version  Print package version.",
-	"",
-	"Use:",
-	"  command-template <command> --help",
-].join("\n");
-
-function isCommandName(value: string): value is CommandName {
-	return value in COMMAND_HANDLERS;
-}
-
-function printTopLevelHelp(): void {
-	console.log(TOP_LEVEL_HELP);
-}
-
-function printCommandHelp(command: CommandName): void {
-	console.log(COMMAND_USAGES[command]);
-}
-
-function maybePrintHelp(input: {
-	command: string | undefined;
-	commandArgs: string[];
-	flags: Record<string, unknown>;
-}): boolean {
-	if (!input.command || input.command === "help") {
-		const nestedCommand = input.commandArgs[0];
-		if (nestedCommand && isCommandName(nestedCommand)) {
-			printCommandHelp(nestedCommand);
-			return true;
-		}
-		printTopLevelHelp();
-		return true;
+async function createProgram(projectDir: string): Promise<Command> {
+	const packageVersion = await readPackageVersion();
+	const program = new Command();
+	program
+		.name("command-template")
+		.description("Reusable strict TypeScript CLI template.")
+		.helpOption("--help", "Display help for command.")
+		.version(packageVersion, "--version", "Show package version.")
+		.showSuggestionAfterError()
+		.exitOverride();
+	for (const definition of COMMAND_DEFINITIONS) {
+		registerCommand({
+			program,
+			definition,
+			projectDir,
+		});
 	}
-	if (input.flags.help === true && isCommandName(input.command)) {
-		printCommandHelp(input.command);
-		return true;
+	return program;
+}
+
+function isCommanderError(error: unknown): error is CommanderError {
+	return error instanceof CommanderError;
+}
+
+function isDisplayedHelpError(error: CommanderError): boolean {
+	return error.code === "commander.helpDisplayed" || error.message === "(outputHelp)";
+}
+
+function isDisplayedVersionError(error: CommanderError): boolean {
+	return error.code === "commander.version";
+}
+
+function isDisplayedOutputError(error: CommanderError): boolean {
+	return isDisplayedHelpError(error) || isDisplayedVersionError(error);
+}
+
+function toUsageMessage(error: CommanderError): string {
+	const message = error.message.trim();
+	if (message) {
+		return message;
 	}
-	return false;
+	return "Invalid command usage.";
+}
+
+function handleParseError(error: unknown): void {
+	if (!isCommanderError(error)) {
+		throw error;
+	}
+	if (isDisplayedOutputError(error)) {
+		return;
+	}
+	throw usageError(toUsageMessage(error));
+}
+
+async function parseProgram(program: Command, argv: string[]): Promise<void> {
+	await program.parseAsync(argv, { from: "user" });
 }
 
 export async function runCommandTemplateCli(argv: string[], projectDir: string): Promise<void> {
-	const parsed = parseRuntimeArgs(argv);
-	const [command, ...commandArgs] = parsed.args;
-	if (
-		maybePrintHelp({
-			command,
-			commandArgs,
-			flags: parsed.flags,
-		})
-	) {
+	const program = await createProgram(projectDir);
+	if (argv.length === 0) {
+		program.outputHelp();
 		return;
 	}
-	if (!command || !isCommandName(command)) {
-		throw usageError(`Unknown command: ${command}`);
+	try {
+		await parseProgram(program, argv);
+	} catch (error) {
+		handleParseError(error);
 	}
-	await COMMAND_HANDLERS[command]({
-		args: commandArgs,
-		flags: parsed.flags,
-		projectDir,
-		passthrough: parsed.passthrough,
-	});
 }
 
 export async function runCommandTemplateCliFromProcess(): Promise<void> {

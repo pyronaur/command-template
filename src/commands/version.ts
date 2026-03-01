@@ -1,47 +1,20 @@
-/**
- * Print package version.
- * @autohelp
- * @usage command-template version [--json]
- * @flag --json Print machine-readable JSON output.
- */
+import { z } from "zod";
 
-import * as fs from "node:fs/promises";
+import { defineCommand } from "../command-definition.ts";
+import { readPackageVersion } from "../package-version.ts";
 
-import { runCliCommand } from "../cli-command.ts";
-import { readFlagBool } from "../cli.ts";
-import type { CommandInput } from "../contracts.ts";
-import { runtimeError } from "../errors.ts";
-import { printJsonOr } from "../output.ts";
+const versionOptionsSchema = z.object({});
 
-const PACKAGE_JSON_PATH = new URL("../../package.json", import.meta.url);
-
-type VersionReport = {
-	command: "version";
-	version: string;
-};
-
-async function readPackageVersion(): Promise<string> {
-	const raw = await fs.readFile(PACKAGE_JSON_PATH, "utf8");
-	const parsed = JSON.parse(raw);
-	if (typeof parsed === "object" && parsed && !Array.isArray(parsed)) {
-		const version = Reflect.get(parsed, "version");
-		if (typeof version === "string" && version.trim()) {
-			return version.trim();
-		}
-	}
-	throw runtimeError("Package version is missing.");
+function printVersion(version: string): void {
+	console.log(`Package version is ${version}.`);
 }
 
-function printVersionHuman(report: VersionReport): void {
-	console.log(`command=${report.command}`);
-	console.log(`version=${report.version}`);
-}
-
-export async function runVersionCommand(input: CommandInput): Promise<void> {
-	await runCliCommand(input, async (context) => {
+export const versionCommand = defineCommand({
+	path: ["project", "version"],
+	description: "Show the package version.",
+	optionsSchema: versionOptionsSchema,
+	run: async () => {
 		const version = await readPackageVersion();
-		const asJson = readFlagBool(context.flags, "json");
-		const report: VersionReport = { command: "version", version };
-		printJsonOr(report, asJson, printVersionHuman);
-	});
-}
+		printVersion(version);
+	},
+});

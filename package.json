@@ -22,6 +22,10 @@
 		"knip": "knip",
 		"test": "vitest run"
 	},
+	"dependencies": {
+		"commander": "^14.0.1",
+		"zod": "^4.1.8"
+	},
 	"devDependencies": {
 		"@types/node": "^24.5.2",
 		"dprint": "^0.52.0",
