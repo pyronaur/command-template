@@ -2,8 +2,6 @@
 
 Reusable strict TypeScript CLI template for npm packages.
 
-It mirrors the `agent-loop` command architecture and quality gates while keeping the starter surface lean.
-
 ## Features
 
 - Node 25 + npm + ESM TypeScript setup.
