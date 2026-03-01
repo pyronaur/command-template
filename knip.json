@@ -1,0 +1,5 @@
+{
+	"entry": ["src/command-dispatch.ts"],
+	"project": ["tsconfig.json"],
+	"ignoreDependencies": ["oxlint-plugin-inhuman"]
+}
