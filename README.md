@@ -8,9 +8,10 @@ It mirrors the `agent-loop` command architecture and quality gates while keeping
 
 - Node 25 + npm + ESM TypeScript setup.
 - Strict lint/typecheck/duplication/unused checks.
-- CLI routing with explicit help and usage errors.
-- Reusable command pattern with flag helpers.
-- Starter commands: `hello` and `version`.
+- Commander-based CLI parsing with native help and version flags.
+- Shared Zod option contracts with inferred handler types.
+- Path-based command definitions supporting one-level and two-level layouts.
+- Starter commands: `hello` and `project version`.
 
 ## Prerequisites
 
@@ -26,8 +27,9 @@ npm install
 ## Commands
 
 ```bash
-command-template hello [--name <name>] [--json]
-command-template version [--json]
+command-template hello [--name <name>]
+command-template project version
+command-template --version
 ```
 
 Examples:
@@ -35,9 +37,7 @@ Examples:
 ```bash
 command-template hello
 command-template hello --name Ada
-command-template hello --name Ada --json
-command-template version
-command-template version --json
+command-template project version
 ```
 
 ## Development Commands
@@ -51,9 +51,26 @@ make lint
 ## Add a New Command
 
 1. Add `src/commands/<name>.ts`.
-2. Export the handler and wire it in `src/command-dispatch.ts`.
-3. Add command tests under `tests/`.
-4. Update command usage in this README and `docs/api-reference.md`.
+2. Export a command definition using `defineCommand(...)`.
+3. Register it in `src/command-dispatch.ts`.
+4. Add command tests under `tests/`.
+5. Update command usage in this README and `docs/api-reference.md`.
+
+Command definitions use path segments:
+
+- One-level command: `path: ["publish"]`
+- Two-level command: `path: ["project", "publish"]`
+
+Options are parsed by Commander and validated by Zod in `optionsSchema`.
+
+## CLI UX Defaults
+
+- Human-first output: commands print short sentence-style text.
+- Global flags: `--help` and `--version`.
+- Parse and validation failures map to usage errors (`exitCode=2`).
+- Command runtime failures map to runtime errors (`exitCode=1`).
+
+Use one-level commands when verbs are distinct and few. Use two-level commands when grouping improves discoverability (`user`, `project`, `release`).
 
 ## Use This as a Template Repo
 
@@ -73,4 +90,3 @@ When cloning or generating a new package from this template, update:
 ## API Docs
 
 - `docs/api-reference.md`
-

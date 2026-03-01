@@ -1,8 +1,8 @@
 ---
-summary: "Complete command-template API reference: CLI commands, flag parsing, exit behavior, and TypeScript module surfaces."
+summary: "Complete command-template API reference: CLI commands, Commander+Zod contracts, exit behavior, and TypeScript module surfaces."
 read_when:
   - Need exact command and flag contracts for command-template.
-  - Integrating wrapper tooling around the CLI runtime parser.
+  - Integrating wrapper tooling around the Commander program.
   - Extending this template with additional command modules.
 ---
 
@@ -11,7 +11,8 @@ read_when:
 This document defines every API surface in this repository:
 
 - CLI commands and flags
-- Runtime argument parsing and coercion behavior
+- Commander parsing and help behavior
+- Zod option-contract behavior
 - Exit codes
 - TypeScript module exports and extension points
 
@@ -21,12 +22,13 @@ Entry point: `command-template` (`bin/command-template.ts`).
 
 ### 1.1 Commands
 
-- `command-template hello [--name <name>] [--json]`
-- `command-template version [--json]`
+- `command-template hello [--name <name>]`
+- `command-template project version`
 
 ### 1.2 Global/help behavior
 
 - `command-template` prints top-level help.
+- `command-template --version` prints package version.
 - `command-template help` prints top-level help.
 - `command-template help <command>` prints command usage.
 - `command-template <command> --help` prints usage for that command.
@@ -35,96 +37,66 @@ Entry point: `command-template` (`bin/command-template.ts`).
 
 `hello`:
 
-- text mode:
-  - `command=hello`
-  - `name=<name>`
-  - `message=Hello, <name>!`
-- JSON mode (`--json`):
+- `Hello, <name>.`
 
-```json
-{
-  "command": "hello",
-  "name": "World",
-  "message": "Hello, World!"
-}
-```
+`project version`:
 
-`version`:
+- `Package version is <package-version>.`
 
-- text mode:
-  - `command=version`
-  - `version=<package-version>`
-- JSON mode (`--json`):
+## 2) Commander + Zod Command Contract API
 
-```json
-{
-  "command": "version",
-  "version": "0.1.0"
-}
-```
+Dispatcher builds a Commander program in `src/command-dispatch.ts` and registers command definitions.
 
-## 2) Runtime Args Parsing API
+Each command definition uses:
 
-Runtime parser: `parseRuntimeArgs(argv)` in `src/runtime-args.ts`.
+- `path` as `[string]` or `[string, string]`
+- `description`
+- `configure(command)` for Commander options
+- `optionsSchema` (Zod)
+- `run({ projectDir, options })`
 
-Supported forms:
+`run` receives `options` typed from `optionsSchema` via Zod output inference.
 
-- `--flag`
-- `--flag value`
-- `--flag=value`
+Hierarchy examples:
 
-Special handling:
+- One-level: `path: ["publish"]` => `command-template publish`
+- Two-level: `path: ["project", "publish"]` => `command-template project publish`
 
-- `"true"` and `"false"` values are coerced to booleans.
-- `--` starts passthrough collection.
+Command definitions are declared with `defineCommand(...)` and registered via `registerCommand(...)` in `src/command-definition.ts`.
 
-Parsed shape:
+Validation behavior:
 
-```ts
-type ParsedRuntimeArgs = {
-	args: string[];
-	flags: Record<string, unknown>;
-	passthrough: string[];
-};
-```
+- Commander parses CLI args/options.
+- Parsed options are validated through command `optionsSchema`.
+- Validation failures are treated as usage errors.
+- Runtime command errors are treated as runtime errors.
 
-## 3) Flag Reader API
-
-Helpers in `src/cli.ts`:
-
-- `readFlagString(flags, name)` -> `string | undefined`
-- `requireFlagString(flags, name)` -> `string`
-- `readFlagBool(flags, name)` -> `boolean`
-- `readFlagNumber(flags, name)` -> `number | undefined` (positive integers only)
-
-Rules:
-
-- `readFlagBool` accepts `true`, `false`, `1`, `0`.
-- invalid values throw usage errors.
-
-## 4) Exit Codes
+## 3) Exit Codes
 
 - `0` success (`EXIT_SUCCESS`)
 - `1` runtime error (`EXIT_RUNTIME_ERROR`)
 - `2` usage error (`EXIT_USAGE_ERROR`)
 
-## 5) TypeScript Module Surfaces
+## 4) TypeScript Module Surfaces
 
-### 5.1 CLI entry
+### 4.1 CLI entry
 
 - `src/command-dispatch.ts`
   - `runCommandTemplateCli(argv, projectDir)`
   - `runCommandTemplateCliFromProcess()`
 
-### 5.2 Commands
+### 4.2 Command contract layer
 
-- `src/commands/hello.ts` => `runHelloCommand`
-- `src/commands/version.ts` => `runVersionCommand`
+- `src/command-definition.ts`
+  - `defineCommand`
+  - `registerCommand`
 
-### 5.3 Shared runtime
+### 4.3 Commands
 
-- `src/runtime-args.ts` => `parseRuntimeArgs`
-- `src/cli.ts` => flag readers
+- `src/commands/hello.ts` => `helloCommand`
+- `src/commands/version.ts` => `versionCommand`
+
+### 4.4 Shared runtime
+
 - `src/errors.ts` => `TemplateError`, usage/runtime error helpers
-- `src/output.ts` => `printJsonOr`
-
+- `src/contracts.ts` => shared command definition/run context types
